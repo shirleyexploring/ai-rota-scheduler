@@ -1,70 +1,94 @@
-# Getting Started with Create React App
+# ☕ AI-Rota-Scheduler
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+> *Inspired by my manager when I was part-timing in a busy café, who dreaded juggling spreadsheets and last-minute shift swaps.*
 
-## Available Scripts
+This tool lets any non-technical manager type in staff availability ➜ press **Make Rota** ➜ instantly receive an AI-generated weekly schedule—no formulas, no copy-paste gymnastics.
 
-In the project directory, you can run:
+---
 
-### `npm start`
+## ✨ Features
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+| Status | Feature | Notes |
+|--------|---------|-------|
+| ✅ | End-to-end prototype | React wizard → Express API → OpenAI → rota table |
+| ✅ | JSON-schema output | LLM returns machine-readable schedule via function-calling |
+| 🚧 | Hard-rule validator | Detect double-shifts, max hours, understaffed roles |
+| 🔜 | “Regenerate” button | One-click alternate schedules / fairness tweaks |
+| 🔜 | CSV & PDF export | Download or print the rota |
+| 🔜 | Lightweight persistence | Save past weeks (SQLite/Supabase) |
+| 🔜 | Polished UX copy | Zero jargon, helpful tooltips, onboarding pop-over |
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+---
 
-### `npm test`
+## 🚀 Quick Start
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+### 1 · Clone & install
 
-### `npm run build`
+```bash
+git clone https://github.com/your-org/ai-rota-scheduler.git
+cd ai-rota-scheduler
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+# install top-level helpers
+npm install
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+# install sub-package deps
+npm --prefix server install
+npm --prefix client install
+```
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+### 2 · Configure secrets
 
-### `npm run eject`
+```bash
+cp .env.example .env
+# then edit .env
+OPENAI_API_KEY=sk-*******************************
+```
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+### 3 · Run dev servers
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+```bash
+npm run dev        # starts Express on :5000 and React on :3000
+```
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+Open <http://localhost:3000> and make your first rota!
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+---
 
-## Learn More
+## 🧩 How It Works
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+```mermaid
+graph TD
+  A[Manager fills wizard<br/>(staff, availability)] --> B[React client<br/>(JSON payload)]
+  B --> C[POST /schedule<br/>Express API]
+  C --> D[System prompt<br/>+ JSON schema]
+  D --> E[OpenAI Chat&nbsp;Completion]
+  E --> F[Structured rota<br/>(JSON)]
+  F --> C
+  C --> G[/schedule response]
+  G --> H[React table<br/>renders rota]
+  H --> I[Upcoming validator<br/>flags conflicts]
+```
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+---
 
-### Code Splitting
+## 🛣️ Roadmap
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+1. **Hard-rule validator**  
+2. **Regenerate / manual tweak flow**  
+3. **Export & persistence**  
+4. **Operational hardening**
+5. **LLM model enhancement**
 
-### Analyzing the Bundle Size
+---
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+## 📝 Environment Variables
 
-### Making a Progressive Web App
+| Variable | Description |
+|----------|-------------|
+| `OPENAI_API_KEY` | Secret key from your OpenAI dashboard |
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+---
 
-### Advanced Configuration
+## 📜 License
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+MIT © 2025
