@@ -52,21 +52,6 @@ npm run dev        # starts Express on :5000 and React on :3000
 
 Open <http://localhost:3000> and make your first rota!
 
----
-
-## 🧩 How It Works
-
-```mermaid
-graph TD
-  A[Manager fills wizard<br/>(staff, availability)] --> B[React client<br/>(JSON payload)]
-  B --> C[POST /schedule<br/>Express API]
-  C --> D[System prompt<br/>+ JSON schema]
-  D --> E[OpenAI Chat&nbsp;Completion]
-  E --> F[Structured rota<br/>(JSON)]
-  F --> C
-  C --> G[/schedule response]
-  G --> H[React table<br/>renders rota]
-  H --> I[Upcoming validator<br/>flags conflicts]
 ```
 
 ---
