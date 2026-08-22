@@ -1,185 +1,325 @@
-# ☕ AI Rota Scheduler
+☕ AI Rota Scheduler
 
-> *Inspired by my manager when I was part-timing in a busy café, who dreaded juggling spreadsheets and last-minute shift swaps.*
+Inspired by my manager when I was part-timing in a busy café, who dreaded juggling spreadsheets, staff availability, and last-minute shift changes.
 
-Building a weekly rota by hand is slow and error-prone. This project is a simple tool for **non-technical shift managers**: enter your staff and staffing needs, generate a rota, then review the result—without spreadsheets or formulas.
+Building a weekly rota isn’t just about putting names into time slots. Managers first have to work out when they need people, what different days look like, who can work when, and where compromises can be made when there simply aren’t enough staff.
 
-**Current MVP:** configure employees, staffing patterns, and availability → generate a weekly rota with a deterministic scheduler → review assignments and staffing-gap warnings.
+AI Rota Scheduler is an experiment in making that process much easier for non-technical shift managers.
 
-> OpenAI is **not** used for scheduling by default. An optional LLM generator remains in the codebase for later experiments.
+The goal is simple:
 
----
+Let managers describe how their workplace actually operates. Let AI help turn that into scheduling requirements. Let deterministic software build and validate the rota.
 
-## 🧭 How it works
+Rather than asking managers to understand concepts such as staffing patterns, period groups, or scheduling constraints, the planned AI assistant will ask simple, dynamic questions and build that structure behind the scenes.
 
-1. **Add employees** — name + role (Shift Leader, Barista, or Cafe Assistant)
-2. **Define staffing requirements** — reusable patterns by day group (e.g. weekdays vs weekend), with time periods and how many people you need in each role
-3. **Enter staff availability** — target/max weekly hours and daily availability windows
-4. **Generate rota** — the app builds a schedule from those inputs
-5. **Review** — see assigned shifts in a weekly table, plus warnings when a requirement could not be filled
+When a valid rota isn’t possible, the same approach can work in reverse: identify what constraints are preventing a solution and use AI to explain practical options the manager could consider.
 
-Working coverage is defined by the **staffing pattern time periods** (there is no separate “opening hours” screen in the current MVP).
+Current MVP
 
----
+The deterministic scheduling foundation is working today:
 
-## ✨ Current MVP features
+configure employees + staffing patterns + availability → generate weekly rota → validate hard constraints → surface staffing gaps
 
-| Status | Feature |
-|--------|---------|
-| ✅ | Simple 3-step wizard for non-technical managers |
-| ✅ | Deterministic rota generation (no API key required) |
-| ✅ | Employee roles and role-based assignment |
-| ✅ | Reusable staffing patterns (day groups + time periods) |
-| ✅ | Multiple staff required for the same role/period |
-| ✅ | Time-window staff availability (with “copy to weekdays”) |
-| ✅ | Target weekly hours (soft preference for fairer distribution) |
-| ✅ | Max weekly hours (hard limit) |
-| ✅ | No overlapping shifts for the same person |
-| ✅ | Staffing-gap warnings when requirements cannot be filled |
-| ✅ | Generated weekly rota table (day / shift / assignments) |
-| ✅ | Automated scheduler unit tests |
-| 🔜 | Manual rota edits & regenerate / alternative schedules |
-| 🔜 | CSV / PDF export |
-| 🔜 | Persistence (save past weeks) |
-| 🔜 | Improved UX / onboarding for non-technical managers |
-| 🔜 | Optional AI-assisted scheduling enhancements |
+The next major stage is building the AI-assisted manager experience around this scheduling engine.
 
----
+⸻
 
-## 🧠 Scheduling approach
+💡 Why AI?
 
-The default MVP uses a **deterministic scheduling algorithm**, not an LLM.
+The aim of this project is not to ask an LLM to generate a rota and hope that it follows the rules.
+
+AI is instead being explored where natural language and human judgement are most useful.
+
+1. Before scheduling — understand the workplace
+
+Traditional scheduling software often starts with configuration forms:
+
+* What are your staffing periods?
+* Which day pattern does Monday belong to?
+* How many employees of each role are required?
+* Which staff groups should employees belong to?
+
+But a small café manager might think about the same problem very differently:
+
+“Weekday mornings are our busiest time, so I normally need three people until around 11. Weekends are different. We don’t really have strict positions, although Sarah and John are the only people who normally close.”
+
+The planned AI assistant will progressively turn conversations like this into the structured data required by the scheduler.
+
+Instead of presenting every manager with the same configuration form, it can ask dynamic follow-up questions based on their workplace.
+
+Manager's knowledge
+        ↓
+AI-assisted conversation
+        ↓
+Structured staffing requirements
+        ↓
+Deterministic scheduler
+
+The manager shouldn’t need to understand the scheduler’s internal data model in order to use it.
+
+2. After scheduling — help when no valid rota exists
+
+Sometimes there simply isn’t a schedule that satisfies every requirement.
+
+Rather than stopping at:
+
+⚠️ Tuesday 14:00–16:00: 1 Barista unfilled
+
+the planned system can analyse which constraint changes would make a valid rota possible.
+
+For example:
+
+* If Alex could start two hours earlier on Tuesday, the rota could be completed.
+* If Tuesday afternoon could operate with two staff instead of three, the current availability would be sufficient.
+
+AI can then turn those findings into a simple explanation for the manager.
+
+The system does not automatically relax those constraints. The manager decides whether to negotiate someone’s availability, reduce staffing requirements, or accept the gap.
+
+⸻
+
+🧭 Product approach
+
+The project separates responsibilities deliberately:
+
+Layer	Responsibility
+AI assistant	Understand the manager’s workplace through natural conversation
+Structured configuration	Represent staffing requirements, availability and constraints
+Deterministic scheduler	Calculate assignments while enforcing scheduling rules
+Constraint analysis	Identify why a valid rota cannot be produced and what changes could make it feasible
+AI assistant	Explain those options in manager-friendly language
+Manager	Make the final operational decision
+
+This keeps scheduling rules predictable and testable, while using AI for the parts of rota planning that involve ambiguous human information and communication.
+
+⸻
+
+🧭 Current workflow
+
+The current MVP uses a 3-step wizard while the conversational AI input experience is being developed.
+
+1. Add employees — name + role (Shift Leader, Barista, or Cafe Assistant)
+2. Define staffing requirements — reusable patterns by day group, with time periods and required staffing
+3. Enter staff availability — target/max weekly hours and daily availability windows
+4. Generate rota — the deterministic scheduler builds the weekly schedule
+5. Review — inspect assignments and warnings for requirements that could not be filled
+
+Working coverage is currently defined by the staffing pattern time periods rather than a separate opening-hours configuration.
+
+⸻
+
+✨ Features
+
+Status	Feature
+✅	Working end-to-end rota generation MVP
+✅	Simple 3-step configuration wizard
+✅	Deterministic scheduling engine
+✅	Employee roles and role-based assignment
+✅	Reusable staffing patterns
+✅	Multiple staff required for the same role/period
+✅	Time-window staff availability
+✅	Target weekly hours as a soft scheduling preference
+✅	Maximum weekly hours as a hard constraint
+✅	Prevention of overlapping assignments
+✅	Staffing-gap detection
+✅	Generated weekly rota table
+✅	Automated scheduler unit tests
+🚧	Manager-friendly UX and onboarding
+🔜	AI conversational workplace setup
+🔜	Dynamic AI follow-up questions based on manager input
+🔜	Constraint analysis for infeasible rotas
+🔜	AI-assisted explanations and negotiation suggestions
+🔜	Manual adjustments & regenerate / alternative schedules
+🔜	CSV / PDF export
+🔜	Persistence and previous rota history
+
+⸻
+
+🧠 Scheduling engine
+
+The rota itself is generated by a deterministic scheduling algorithm, rather than an LLM.
 
 At a high level it:
 
-1. Expands staffing patterns into individual required slots (e.g. “2 Baristas, Mon 08:00–12:00” → two slots)
-2. Fills harder-to-cover slots first
-3. Assigns only employees who pass **hard constraints**:
-   - correct role
-   - availability fully covers the shift
-   - no overlapping assignment that day
-   - would not exceed max weekly hours
-4. Ranks eligible staff using **target hours** and current load for a simple fairness preference
-5. Leaves a slot unfilled (and returns a warning) when nobody is eligible
+1. Expands staffing patterns into individual required slots
+    2 Baristas, Monday 08:00–12:00 → 2 required slots
+2. Prioritises harder-to-cover slots
+3. Assigns only employees who satisfy the hard constraints:
+    * correct role
+    * availability fully covers the shift
+    * no overlapping assignment
+    * assignment does not exceed maximum weekly hours
+4. Ranks eligible employees using target hours and current workload as a simple fairness preference
+5. Leaves requirements unfilled and reports a warning when nobody is eligible
 
-This keeps behaviour **predictable and testable**.
+This gives the project a testable boundary:
 
-An optional OpenAI generator (`ROTA_GENERATOR=openai`) still exists in the repo but is **off by default** and not part of the normal MVP path.
+AI helps understand and communicate scheduling decisions; deterministic software determines whether a rota is valid.
 
----
+⸻
 
-## 🛠️ Tech stack
+🏗️ Target architecture
 
-| Layer | Technology |
-|-------|------------|
-| Frontend | React (Create React App), Tailwind CSS |
-| Backend | Node.js, Express |
-| Scheduling | Local deterministic algorithm (`server/scheduling/`) |
-| Tests | Node.js built-in test runner (scheduler); React Testing Library (UI smoke tests) |
-| Optional | OpenAI SDK (only if LLM generator is enabled) |
+                 Manager
+                    │
+             natural language
+                    ▼
+        ┌───────────────────────┐
+        │ AI Setup Assistant    │
+        │                       │
+        │ Understand workplace  │
+        │ Ask dynamic questions │
+        │ Clarify ambiguity     │
+        └───────────┬───────────┘
+                    │
+                    ▼
+          Structured Rota Data
+                    │
+                    ▼
+        ┌───────────────────────┐
+        │ Deterministic         │
+        │ Scheduling Engine     │
+        └───────────┬───────────┘
+                    │
+              ┌─────┴─────┐
+              │           │
+           Feasible    Infeasible
+              │           │
+              ▼           ▼
+            Rota     Constraint Analysis
+                          │
+                          ▼
+                 Feasible changes
+                          │
+                          ▼
+                  AI explanation
+                          │
+                          ▼
+                       Manager
+                          │
+                   chooses action
+                          │
+                          ▼
+                   Scheduler reruns
 
----
+⸻
 
-## 📁 Project structure
+🛠️ Tech stack
 
-```
+Layer	Technology
+Frontend	React (Create React App), Tailwind CSS
+Backend	Node.js, Express
+Scheduling	Deterministic algorithm (server/scheduling/)
+Tests	Node.js built-in test runner; React Testing Library
+AI integration	OpenAI SDK
+AI boundary	Conversational input and constraint explanations; not core rota calculation
+
+⸻
+
+📁 Project structure
+
 rotascheduler/
-├── src/                      # React frontend
+├── src/
 │   ├── components/
-│   │   └── RotaSchedulerApp.jsx   # Main wizard UI
-│   └── api/schedule.js            # POST /schedule client
+│   │   └── RotaSchedulerApp.jsx
+│   └── api/schedule.js
 ├── server/
-│   ├── index.js              # Express API (POST /schedule)
-│   ├── scheduling/           # Deterministic generator + constraints
+│   ├── index.js
+│   ├── scheduling/           # Deterministic scheduler + constraints
 │   └── tests/                # Scheduler unit tests
 ├── public/
-└── package.json              # Frontend scripts
-```
+└── package.json
 
----
+⸻
 
-## 🚀 Quick Start
+🚀 Quick Start
 
-### 1 · Clone & install
+1 · Clone & install
 
-```bash
 git clone https://github.com/shirleyexploring/ai-rota-scheduler.git
 cd ai-rota-scheduler
-
-# Frontend (repo root)
+# Frontend
 npm install
-
 # Backend
 npm --prefix server install
-```
 
-### 2 · Environment (optional)
+2 · Environment
 
-No `.env` file is required for the default algorithmic scheduler.
+No API key is required to run the current deterministic scheduler.
 
-Optional variables (backend):
+PORT=3001
 
-| Variable | Description |
-|----------|-------------|
-| `PORT` | API port (default `3001`) |
-| `ROTA_GENERATOR` | `algorithmic` (default) or `openai` |
-| `OPENAI_API_KEY` | Required only if `ROTA_GENERATOR=openai` |
+The OpenAI integration is being developed separately from the core scheduling path.
 
-If you use a `.env` file, place it where the server is started (typically `server/` or the process working directory), since the API loads env via `dotenv`.
-
-### 3 · Run locally
+3 · Run locally
 
 In two terminals:
 
-```bash
 # Terminal 1 — API
 npm --prefix server start
-# → http://localhost:3001
-
 # Terminal 2 — React UI
 npm start
-# → http://localhost:3000 (proxies /schedule to :3001)
-```
 
-Open [http://localhost:3000](http://localhost:3000), walk through the wizard, and generate a rota.
+Then open http://localhost:3000 and walk through the wizard.
 
----
+⸻
 
-## 🧪 Testing
+🧪 Testing
 
-**Scheduler (recommended):**
+Scheduler
 
-```bash
 npm --prefix server test
-```
 
-**Frontend smoke tests** (Create React App / Jest):
+The scheduler tests focus on observable scheduling behaviour and hard constraints, allowing the implementation to evolve without changing the rules the rota must satisfy.
 
-```bash
+Frontend
+
 npm test
-```
 
----
+⸻
 
-## 🛣️ Roadmap
+🛣️ Roadmap
 
-**Already in the MVP**
+Phase 1 — Scheduling foundation ✅
 
-- Deterministic generation with hard constraints
-- Staffing patterns, availability windows, hours limits
-- Unfilled-requirement warnings
-- Scheduler unit tests
+* Deterministic rota generation
+* Staffing patterns and availability windows
+* Weekly hour constraints
+* Role/capability constraints
+* Staffing-gap detection
+* Automated scheduler tests
 
-**Next**
+Phase 2 — AI-assisted setup
 
-1. Clearer rota presentation and manager-friendly UX polish  
-2. Manual adjustments and regenerate / alternative schedules  
-3. Fairness and optimisation improvements (still deterministic)  
-4. Export (CSV / PDF) and lightweight persistence  
-5. Optional AI-assisted features (pattern suggestions, negotiation hints)—separate from core scheduling
+Replace increasingly complex configuration forms with a conversational setup experience that:
 
----
+* understands how the workplace operates
+* asks only relevant follow-up questions
+* identifies repeated day/staffing patterns
+* handles workplaces without rigid staff roles
+* converts manager answers into structured scheduling configuration
+* lets the manager review and confirm what the system understood
 
-## 📜 License
+Phase 3 — Infeasible rota assistance
+
+Extend constraint analysis so the application can identify changes that would make an impossible rota feasible, such as:
+
+* extending an employee’s availability
+* changing a staffing requirement
+* changing a shift boundary
+
+AI will explain these options conversationally while leaving the final decision with the manager.
+
+Phase 4 — Rota management
+
+* Manual adjustments
+* Alternative schedules / regeneration
+* Improved fairness optimisation
+* CSV / PDF export
+* Lightweight persistence and rota history
+
+⸻
+
+📜 License
 
 MIT © 2026

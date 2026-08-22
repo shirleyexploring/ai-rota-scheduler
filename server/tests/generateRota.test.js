@@ -9,22 +9,20 @@ import {
   wouldExceedWeeklyHours,
 } from '../scheduling/constraints.js';
 import { windowCoversShift } from '../scheduling/timeUtils.js';
-
-function emptyWeek() {
-  return {
-    monday: [],
-    tuesday: [],
-    wednesday: [],
-    thursday: [],
-    friday: [],
-    saturday: [],
-    sunday: [],
-  };
-}
-
-function withDay(dayKey, periods) {
-  return { ...emptyWeek(), [dayKey]: periods };
-}
+import {
+  availabilityRecord,
+  employee,
+  fullyStaffableWorkplace,
+  independentDaysPeriods,
+  insufficientStaffing,
+  pattern,
+  period,
+  restrictedAvailability,
+  weeklyHoursConstraint,
+  withDay,
+  withDays,
+} from './fixtures.js';
+import { assertRotaInvariants } from './invariants.js';
 
 describe('time boundaries', () => {
   it('allows availability that exactly matches shift start/end', () => {
@@ -41,13 +39,13 @@ describe('time boundaries', () => {
 });
 
 describe('hard constraints helpers', () => {
-  const sarah = { name: 'Sarah', role: 'Barista' };
+  const sarah = employee('Sarah', 'Barista');
   const availability = {
-    Sarah: {
+    Sarah: availabilityRecord({
       targetWeeklyHours: '25',
       maxWeeklyHours: '30',
       availability: withDay('monday', [{ startTime: '08:00', endTime: '18:00' }]),
-    },
+    }),
   };
 
   it('rejects wrong role', () => {
@@ -63,6 +61,11 @@ describe('hard constraints helpers', () => {
     assert.equal(isEmployeeAvailable(sarah, earlyShift, availability), false);
   });
 
+  it('rejects employee with no availability on that day', () => {
+    const tuesdayShift = { day: 'Tuesday', startTime: '08:00', endTime: '12:00' };
+    assert.equal(isEmployeeAvailable(sarah, tuesdayShift, availability), false);
+  });
+
   it('detects overlapping shifts', () => {
     const assignments = [
       {
@@ -72,14 +75,49 @@ describe('hard constraints helpers', () => {
         endTime: '12:00',
       },
     ];
-    const overlapping = { day: 'Monday', startTime: '11:00', endTime: '15:00' };
+    const overlapping = { day: 'Monday', startTime: '10:00', endTime: '14:00' };
     const adjacent = { day: 'Monday', startTime: '12:00', endTime: '16:00' };
 
     assert.equal(hasOverlappingShift('Sarah', overlapping, assignments), true);
     assert.equal(hasOverlappingShift('Sarah', adjacent, assignments), false);
   });
 
-  it('prevents exceeding max weekly hours', () => {
+  it('allows a shift that exactly reaches max weekly hours and rejects one that exceeds', () => {
+    // Already assigned 26h; max 30h → 4h OK, 5h not OK.
+    const assignments = [
+      {
+        employeeName: 'Sarah',
+        day: 'Monday',
+        startTime: '08:00',
+        endTime: '18:00', // 10h
+      },
+      {
+        employeeName: 'Sarah',
+        day: 'Tuesday',
+        startTime: '08:00',
+        endTime: '18:00', // 10h
+      },
+      {
+        employeeName: 'Sarah',
+        day: 'Wednesday',
+        startTime: '08:00',
+        endTime: '14:00', // 6h → 26h total
+      },
+    ];
+    const fourHour = { day: 'Thursday', startTime: '08:00', endTime: '12:00' };
+    const fiveHour = { day: 'Thursday', startTime: '08:00', endTime: '13:00' };
+
+    assert.equal(
+      wouldExceedWeeklyHours(sarah, fourHour, assignments, availability),
+      false
+    );
+    assert.equal(
+      wouldExceedWeeklyHours(sarah, fiveHour, assignments, availability),
+      true
+    );
+  });
+
+  it('prevents exceeding max weekly hours when already at the cap', () => {
     const assignments = [
       {
         employeeName: 'Sarah',
@@ -110,41 +148,9 @@ describe('hard constraints helpers', () => {
 
 describe('generateRota scenarios', () => {
   it('assigns only available employee for early shift (Sarah vs Alice example)', () => {
-    const employees = [
-      { name: 'Sarah', role: 'Barista' },
-      { name: 'Alice', role: 'Barista' },
-    ];
-    const staffingPatterns = [
-      {
-        days: ['Monday'],
-        timePeriods: [
-          {
-            startTime: '08:00',
-            endTime: '12:00',
-            requirements: { Barista: '1' },
-          },
-          {
-            startTime: '12:00',
-            endTime: '16:00',
-            requirements: { Barista: '1' },
-          },
-        ],
-      },
-    ];
-    const availability = {
-      Sarah: {
-        targetWeeklyHours: '25',
-        maxWeeklyHours: '30',
-        availability: withDay('monday', [{ startTime: '08:00', endTime: '18:00' }]),
-      },
-      Alice: {
-        targetWeeklyHours: '20',
-        maxWeeklyHours: '25',
-        availability: withDay('monday', [{ startTime: '12:00', endTime: '18:00' }]),
-      },
-    };
-
-    const result = generateRota({ employees, staffingPatterns, availability });
+    const input = restrictedAvailability();
+    const result = generateRota(input);
+    assertRotaInvariants(result, input);
 
     const morning = result.assignments.find(
       (a) => a.startTime === '08:00' && a.endTime === '12:00'
@@ -162,28 +168,19 @@ describe('generateRota scenarios', () => {
   });
 
   it('does not assign employee with wrong role', () => {
-    const employees = [{ name: 'Sam', role: 'Cafe Assistant' }];
+    const employees = [employee('Sam', 'Cafe Assistant')];
     const staffingPatterns = [
-      {
-        days: ['Monday'],
-        timePeriods: [
-          {
-            startTime: '08:00',
-            endTime: '12:00',
-            requirements: { Barista: '1' },
-          },
-        ],
-      },
+      pattern(['Monday'], [period('08:00', '12:00', { Barista: '1' })]),
     ];
     const availability = {
-      Sam: {
-        targetWeeklyHours: '20',
-        maxWeeklyHours: '30',
+      Sam: availabilityRecord({
         availability: withDay('monday', [{ startTime: '08:00', endTime: '18:00' }]),
-      },
+      }),
     };
+    const input = { employees, staffingPatterns, availability };
 
-    const result = generateRota({ employees, staffingPatterns, availability });
+    const result = generateRota(input);
+    assertRotaInvariants(result, input);
     assert.equal(result.assignments.length, 0);
     assert.equal(result.warnings.length, 1);
     assert.equal(result.warnings[0].type, 'UNFILLED_REQUIREMENT');
@@ -191,112 +188,154 @@ describe('generateRota scenarios', () => {
     assert.equal(result.warnings[0].required, 1);
   });
 
-  it('does not assign when employee would exceed max weekly hours', () => {
-    const employees = [{ name: 'Sarah', role: 'Barista' }];
+  it('does not assign an employee on a day with empty availability', () => {
+    const employees = [employee('Sarah', 'Barista')];
     const staffingPatterns = [
-      {
-        days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday'],
-        timePeriods: [
-          {
-            startTime: '08:00',
-            endTime: '16:00', // 8h each
-            requirements: { Barista: '1' },
-          },
-        ],
-      },
+      pattern(['Tuesday'], [period('08:00', '12:00', { Barista: '1' })]),
     ];
     const availability = {
-      Sarah: {
-        targetWeeklyHours: '20',
-        maxWeeklyHours: '24',
-        availability: {
-          ...emptyWeek(),
-          monday: [{ startTime: '08:00', endTime: '18:00' }],
-          tuesday: [{ startTime: '08:00', endTime: '18:00' }],
-          wednesday: [{ startTime: '08:00', endTime: '18:00' }],
-          thursday: [{ startTime: '08:00', endTime: '18:00' }],
-        },
-      },
+      Sarah: availabilityRecord({
+        availability: withDay('monday', [{ startTime: '08:00', endTime: '18:00' }]),
+      }),
     };
+    const input = { employees, staffingPatterns, availability };
 
-    const result = generateRota({ employees, staffingPatterns, availability });
+    const result = generateRota(input);
+    assertRotaInvariants(result, input);
+    assert.equal(result.assignments.length, 0);
+    assert.equal(result.warnings.length, 1);
+    assert.equal(result.warnings[0].day, 'Tuesday');
+    assert.equal(result.warnings[0].assigned, 0);
+  });
+
+  it('does not assign when employee would exceed max weekly hours', () => {
+    const input = weeklyHoursConstraint();
+    const result = generateRota(input);
+    assertRotaInvariants(result, input);
+
     // 24 max / 8h shifts → at most 3 assignments
     assert.equal(result.assignments.length, 3);
     assert.equal(result.warnings.length, 1);
     assert.equal(result.warnings[0].type, 'UNFILLED_REQUIREMENT');
   });
 
-  it('prevents overlapping assignments for the same employee', () => {
-    const employees = [{ name: 'Sarah', role: 'Barista' }];
+  it('respects exact max weekly hours boundary when generating', () => {
+    // Mon 10h + Tue 10h + Wed 6h = 26h; Thu 4h reaches max 30; Fri 5h must be rejected.
+    const employees = [employee('Sarah', 'Barista')];
     const staffingPatterns = [
-      {
-        days: ['Monday'],
-        timePeriods: [
-          {
-            startTime: '08:00',
-            endTime: '14:00',
-            requirements: { Barista: '1' },
-          },
-          {
-            startTime: '12:00',
-            endTime: '16:00',
-            requirements: { Barista: '1' },
-          },
-        ],
-      },
+      pattern(['Monday'], [period('08:00', '18:00', { Barista: '1' })]),
+      pattern(['Tuesday'], [period('08:00', '18:00', { Barista: '1' })]),
+      pattern(['Wednesday'], [period('08:00', '14:00', { Barista: '1' })]),
+      pattern(['Thursday'], [period('08:00', '12:00', { Barista: '1' })]),
+      pattern(['Friday'], [period('08:00', '13:00', { Barista: '1' })]),
     ];
     const availability = {
-      Sarah: {
-        targetWeeklyHours: '20',
+      Sarah: availabilityRecord({
+        targetWeeklyHours: '25',
+        maxWeeklyHours: '30',
+        availability: withDays({
+          monday: [{ startTime: '08:00', endTime: '18:00' }],
+          tuesday: [{ startTime: '08:00', endTime: '18:00' }],
+          wednesday: [{ startTime: '08:00', endTime: '18:00' }],
+          thursday: [{ startTime: '08:00', endTime: '18:00' }],
+          friday: [{ startTime: '08:00', endTime: '18:00' }],
+        }),
+      }),
+    };
+    const input = { employees, staffingPatterns, availability };
+
+    const result = generateRota(input);
+    assertRotaInvariants(result, input);
+
+    const days = result.assignments.map((a) => a.day).sort();
+    assert.deepEqual(days, ['Monday', 'Thursday', 'Tuesday', 'Wednesday']);
+    assert.ok(
+      !result.assignments.some((a) => a.day === 'Friday'),
+      '5h Friday shift must not be assigned after reaching 30h'
+    );
+    assert.equal(result.warnings.length, 1);
+    assert.equal(result.warnings[0].day, 'Friday');
+  });
+
+  it('prevents overlapping assignments for the same employee', () => {
+    const employees = [employee('Sarah', 'Barista')];
+    const staffingPatterns = [
+      pattern(
+        ['Monday'],
+        [
+          period('08:00', '14:00', { Barista: '1' }),
+          period('12:00', '16:00', { Barista: '1' }),
+        ]
+      ),
+    ];
+    const availability = {
+      Sarah: availabilityRecord({
         maxWeeklyHours: '40',
         availability: withDay('monday', [{ startTime: '08:00', endTime: '18:00' }]),
-      },
+      }),
     };
+    const input = { employees, staffingPatterns, availability };
 
-    const result = generateRota({ employees, staffingPatterns, availability });
+    const result = generateRota(input);
+    assertRotaInvariants(result, input);
     assert.equal(result.assignments.length, 1);
     assert.equal(result.warnings.length, 1);
   });
 
-  it('allocates fairly between two eligible employees', () => {
-    const employees = [
-      { name: 'Alice', role: 'Barista' },
-      { name: 'Bob', role: 'Barista' },
-    ];
+  it('allows adjacent non-overlapping shifts for the same employee', () => {
+    const employees = [employee('Sarah', 'Barista')];
     const staffingPatterns = [
-      {
-        days: ['Monday', 'Tuesday'],
-        timePeriods: [
-          {
-            startTime: '09:00',
-            endTime: '13:00',
-            requirements: { Barista: '1' },
-          },
-        ],
-      },
+      pattern(
+        ['Monday'],
+        [
+          period('08:00', '12:00', { Barista: '1' }),
+          period('12:00', '16:00', { Barista: '1' }),
+        ]
+      ),
     ];
     const availability = {
-      Alice: {
-        targetWeeklyHours: '20',
-        maxWeeklyHours: '30',
-        availability: {
-          ...emptyWeek(),
-          monday: [{ startTime: '08:00', endTime: '18:00' }],
-          tuesday: [{ startTime: '08:00', endTime: '18:00' }],
-        },
-      },
-      Bob: {
-        targetWeeklyHours: '20',
-        maxWeeklyHours: '30',
-        availability: {
-          ...emptyWeek(),
-          monday: [{ startTime: '08:00', endTime: '18:00' }],
-          tuesday: [{ startTime: '08:00', endTime: '18:00' }],
-        },
-      },
+      Sarah: availabilityRecord({
+        maxWeeklyHours: '40',
+        availability: withDay('monday', [{ startTime: '08:00', endTime: '18:00' }]),
+      }),
     };
+    const input = { employees, staffingPatterns, availability };
 
-    const result = generateRota({ employees, staffingPatterns, availability });
+    const result = generateRota(input);
+    assertRotaInvariants(result, input);
+    assert.equal(result.assignments.length, 2);
+    assert.equal(result.warnings.length, 0);
+  });
+
+  it('allocates fairly between two eligible employees', () => {
+    const employees = [
+      employee('Alice', 'Barista'),
+      employee('Bob', 'Barista'),
+    ];
+    const staffingPatterns = [
+      pattern(
+        ['Monday', 'Tuesday'],
+        [period('09:00', '13:00', { Barista: '1' })]
+      ),
+    ];
+    const availability = {
+      Alice: availabilityRecord({
+        availability: withDays({
+          monday: [{ startTime: '08:00', endTime: '18:00' }],
+          tuesday: [{ startTime: '08:00', endTime: '18:00' }],
+        }),
+      }),
+      Bob: availabilityRecord({
+        availability: withDays({
+          monday: [{ startTime: '08:00', endTime: '18:00' }],
+          tuesday: [{ startTime: '08:00', endTime: '18:00' }],
+        }),
+      }),
+    };
+    const input = { employees, staffingPatterns, availability };
+
+    const result = generateRota(input);
+    assertRotaInvariants(result, input);
     const names = result.assignments.map((a) => a.employeeName).sort();
     // Both below target with 0 hours; name tie-break gives Alice Monday,
     // then Bob has fewer hours for Tuesday.
@@ -305,28 +344,10 @@ describe('generateRota scenarios', () => {
   });
 
   it('returns warnings for unfilled staffing requirements without failing', () => {
-    const employees = [{ name: 'Sarah', role: 'Barista' }];
-    const staffingPatterns = [
-      {
-        days: ['Monday'],
-        timePeriods: [
-          {
-            startTime: '07:00',
-            endTime: '11:00',
-            requirements: { Barista: '3' },
-          },
-        ],
-      },
-    ];
-    const availability = {
-      Sarah: {
-        targetWeeklyHours: '20',
-        maxWeeklyHours: '30',
-        availability: withDay('monday', [{ startTime: '07:00', endTime: '18:00' }]),
-      },
-    };
+    const input = insufficientStaffing();
+    const result = generateRota(input);
+    assertRotaInvariants(result, input);
 
-    const result = generateRota({ employees, staffingPatterns, availability });
     assert.equal(result.assignments.length, 1);
     assert.equal(result.schedule.length, 1);
     assert.equal(result.warnings.length, 1);
@@ -339,46 +360,10 @@ describe('generateRota scenarios', () => {
   });
 
   it('produces a fully valid rota when staffing can be met', () => {
-    const employees = [
-      { name: 'Lee', role: 'Shift Leader' },
-      { name: 'Sarah', role: 'Barista' },
-      { name: 'Tom', role: 'Cafe Assistant' },
-    ];
-    const staffingPatterns = [
-      {
-        days: ['Monday'],
-        timePeriods: [
-          {
-            startTime: '09:00',
-            endTime: '17:00',
-            requirements: {
-              'Shift Leader': '1',
-              Barista: '1',
-              'Cafe Assistant': '1',
-            },
-          },
-        ],
-      },
-    ];
-    const availability = {
-      Lee: {
-        targetWeeklyHours: '40',
-        maxWeeklyHours: '40',
-        availability: withDay('monday', [{ startTime: '09:00', endTime: '17:00' }]),
-      },
-      Sarah: {
-        targetWeeklyHours: '40',
-        maxWeeklyHours: '40',
-        availability: withDay('monday', [{ startTime: '09:00', endTime: '17:00' }]),
-      },
-      Tom: {
-        targetWeeklyHours: '40',
-        maxWeeklyHours: '40',
-        availability: withDay('monday', [{ startTime: '09:00', endTime: '17:00' }]),
-      },
-    };
+    const input = fullyStaffableWorkplace();
+    const result = generateRota(input);
+    assertRotaInvariants(result, input);
 
-    const result = generateRota({ employees, staffingPatterns, availability });
     assert.equal(result.assignments.length, 3);
     assert.equal(result.warnings.length, 0);
     assert.equal(result.validation.valid, true);
@@ -387,70 +372,68 @@ describe('generateRota scenarios', () => {
 
   it('fills multiple required employees for the same role/time period', () => {
     const employees = [
-      { name: 'Alice', role: 'Barista' },
-      { name: 'Bob', role: 'Barista' },
-      { name: 'Cara', role: 'Barista' },
+      employee('Alice', 'Barista'),
+      employee('Bob', 'Barista'),
+      employee('Cara', 'Barista'),
     ];
     const staffingPatterns = [
-      {
-        days: ['Friday'],
-        timePeriods: [
-          {
-            startTime: '10:00',
-            endTime: '14:00',
-            requirements: { Barista: '2' },
-          },
-        ],
-      },
+      pattern(['Friday'], [period('10:00', '14:00', { Barista: '2' })]),
     ];
     const availability = {
-      Alice: {
-        targetWeeklyHours: '20',
-        maxWeeklyHours: '30',
+      Alice: availabilityRecord({
         availability: withDay('friday', [{ startTime: '08:00', endTime: '18:00' }]),
-      },
-      Bob: {
-        targetWeeklyHours: '20',
-        maxWeeklyHours: '30',
+      }),
+      Bob: availabilityRecord({
         availability: withDay('friday', [{ startTime: '08:00', endTime: '18:00' }]),
-      },
-      Cara: {
-        targetWeeklyHours: '20',
-        maxWeeklyHours: '30',
+      }),
+      Cara: availabilityRecord({
         availability: withDay('friday', [{ startTime: '08:00', endTime: '18:00' }]),
-      },
+      }),
     };
+    const input = { employees, staffingPatterns, availability };
 
-    const result = generateRota({ employees, staffingPatterns, availability });
+    const result = generateRota(input);
+    assertRotaInvariants(result, input);
     assert.equal(result.assignments.length, 2);
     assert.equal(result.schedule[0].assignments.length, 2);
     assert.equal(result.warnings.length, 0);
     // Should not overstaff beyond required headcount
     assert.ok(!result.schedule[0].assignments.includes('Cara'));
   });
+
+  it('applies requirements independently across days, periods, and roles', () => {
+    const input = independentDaysPeriods();
+    const result = generateRota(input);
+    assertRotaInvariants(result, input);
+
+    assert.equal(result.assignments.length, 2);
+    assert.equal(result.warnings.length, 0);
+
+    const monday = result.assignments.find((a) => a.day === 'Monday');
+    const tuesday = result.assignments.find((a) => a.day === 'Tuesday');
+
+    assert.equal(monday.employeeName, 'Sarah');
+    assert.equal(monday.role, 'Barista');
+    assert.equal(monday.startTime, '08:00');
+    assert.equal(monday.endTime, '12:00');
+
+    assert.equal(tuesday.employeeName, 'Lee');
+    assert.equal(tuesday.role, 'Shift Leader');
+    assert.equal(tuesday.startTime, '14:00');
+    assert.equal(tuesday.endTime, '18:00');
+  });
 });
 
 describe('validateGeneratedRota', () => {
   it('flags availability and role violations independently of the generator', () => {
-    const employees = [{ name: 'Sarah', role: 'Barista' }];
+    const employees = [employee('Sarah', 'Barista')];
     const availability = {
-      Sarah: {
-        targetWeeklyHours: '20',
-        maxWeeklyHours: '30',
+      Sarah: availabilityRecord({
         availability: withDay('monday', [{ startTime: '12:00', endTime: '18:00' }]),
-      },
+      }),
     };
     const staffingPatterns = [
-      {
-        days: ['Monday'],
-        timePeriods: [
-          {
-            startTime: '08:00',
-            endTime: '12:00',
-            requirements: { Barista: '1' },
-          },
-        ],
-      },
+      pattern(['Monday'], [period('08:00', '12:00', { Barista: '1' })]),
     ];
 
     const badRota = {
@@ -485,33 +468,20 @@ describe('validateGeneratedRota', () => {
   });
 
   it('accepts a rota produced by the algorithmic generator when fully filled', () => {
-    const employees = [{ name: 'Sarah', role: 'Barista' }];
+    const employees = [employee('Sarah', 'Barista')];
     const staffingPatterns = [
-      {
-        days: ['Monday'],
-        timePeriods: [
-          {
-            startTime: '08:00',
-            endTime: '12:00',
-            requirements: { Barista: '1' },
-          },
-        ],
-      },
+      pattern(['Monday'], [period('08:00', '12:00', { Barista: '1' })]),
     ];
     const availability = {
-      Sarah: {
-        targetWeeklyHours: '20',
-        maxWeeklyHours: '30',
+      Sarah: availabilityRecord({
         availability: withDay('monday', [{ startTime: '08:00', endTime: '12:00' }]),
-      },
+      }),
     };
+    const input = { employees, staffingPatterns, availability };
 
-    const result = generateRota({ employees, staffingPatterns, availability });
-    const validation = validateGeneratedRota(result, {
-      employees,
-      staffingPatterns,
-      availability,
-    });
+    const result = generateRota(input);
+    assertRotaInvariants(result, input);
+    const validation = validateGeneratedRota(result, input);
 
     assert.equal(validation.valid, true);
     assert.equal(validation.issues.length, 0);
