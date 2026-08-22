@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import OpenAI from 'openai';
+import { createRotaGenerator } from './scheduling/index.js';
 
 dotenv.config();
 
@@ -9,70 +9,34 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-const openai = new OpenAI({
-   apiKey: process.env.OPENAI_API_KEY
-});
-
-// Define the function schema for the LLM
-const functionSpec = {
-  name: 'generate_rota',
-  description: 'Generate a weekly rota respecting availability, hours, and roles',
-  parameters: {
-    type: 'object',
-    properties: {
-      schedule: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            day: { type: 'string' },
-            shift: { type: 'string' },
-            assignments: {
-              type: 'array',
-              items: { type: 'string' }
-            }
-          },
-          required: ['day', 'shift', 'assignments']
-        }
-      }
-    },
-    required: ['schedule']
-  }
-};
+const rotaGeneratorPromise = createRotaGenerator();
 
 app.post('/schedule', async (req, res) => {
-  const { employees, shiftRequirements, availability } = req.body;
+  const { employees, staffingPatterns, availability } = req.body || {};
 
-  // Build your prompt
-  const prompt = `
-You are a rota‐generator.
-Input:
-  employees: ${JSON.stringify(employees)},
-  shiftRequirements: ${JSON.stringify(shiftRequirements)},
-  availability: ${JSON.stringify(availability)}
-Generate a weekly schedule respecting min/max hours, roles, and availability.
-Return via function generate_rota.
-`;
+  if (!Array.isArray(employees) || !Array.isArray(staffingPatterns) || !availability) {
+    return res.status(400).json({
+      error: 'Invalid request. Expected employees, staffingPatterns, and availability.',
+    });
+  }
 
   try {
-    const chat = await openai.chat.completions.create({
-        model: 'gpt-3.5-turbo',
-        messages: [{ role: 'user', content: prompt }],
-        functions: [functionSpec],
-        function_call: { name: 'generate_rota' }
+    const generator = await rotaGeneratorPromise;
+    const result = await generator.generate({
+      employees,
+      staffingPatterns,
+      availability,
     });
 
-    // Parse the function arguments (the schedule)
-    const args = JSON.parse(
-      chat.choices[0].message.function_call.arguments
-    );
-
-    // Send back the rota
-    return res.json(args);
-
+    return res.json({
+      schedule: result.schedule || [],
+      warnings: result.warnings || [],
+    });
   } catch (err) {
-    console.error('OpenAI error:', err);
-    return res.status(500).json({ error: 'LLM request failed' });
+    console.error('Rota generation error:', err);
+    return res.status(500).json({
+      error: 'Rota generation failed. Please check your staffing setup and try again.',
+    });
   }
 });
 
